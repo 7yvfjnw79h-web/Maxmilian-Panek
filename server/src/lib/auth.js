@@ -33,7 +33,7 @@ export async function loadUser(req, _res, next) {
     if (token) {
       const user = await one(
         `select u.id, u.email, u.name, u.onboarded, u.notify_email, u.notify_in_app, u.notify_digest,
-                u.privacy_activity_visible_to_shared, u.created_at, s.id as session_id
+                u.privacy_activity_visible_to_shared, u.timezone, u.created_at, s.id as session_id
            from sessions s join users u on u.id = s.user_id
           where s.token_hash = $1 and s.expires_at > now()`,
         [sha256(token)]
@@ -58,6 +58,7 @@ export function publicUser(u) {
     name: u.name,
     firstName: u.name.split(' ')[0],
     onboarded: u.onboarded,
+    timezone: u.timezone,
     createdAt: u.created_at,
     preferences: {
       notifyEmail: u.notify_email,

@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { usePlan } from '../../context/PlanContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
-import { Button, TextField, Toggle, Modal, Badge } from '../../components/ui';
+import { Button, TextField, Toggle, Modal, Badge, SelectField } from '../../components/ui';
 import { PageHeader } from '../../components/PageHeader.jsx';
 import { Link } from 'react-router-dom';
 import { dateLong } from '../../lib/format.js';
@@ -81,6 +81,30 @@ function PasswordForm() {
   );
 }
 
+const ZONES = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } })();
+
+function TimeZoneSetting() {
+  const { user, setUser } = useAuth();
+  const toast = useToast();
+  const detected = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
+  const current = user.timezone || '';
+  const options = [...new Set([current, detected, ...ZONES].filter(Boolean))].sort();
+  const save = async (tz) => {
+    if (!tz || tz === current) return;
+    try { const { user: u } = await api.patch('/auth/me/preferences', { timezone: tz }); setUser(u); toast.success('Time zone saved'); }
+    catch (e) { toast.error(e.message); }
+  };
+  return (
+    <div className="py-4">
+      <SelectField label="Time zone" value={current} onChange={(e) => save(e.target.value)}
+        hint={current && detected && current !== detected ? `This device is set to ${detected.replace(/_/g, ' ')}.` : 'Used for the times shown in reminder emails.'}>
+        {!current && <option value="">Not set (UTC)</option>}
+        {options.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+      </SelectField>
+    </div>
+  );
+}
+
 export default function Settings() {
   const { user, setUser } = useAuth();
   const { plan, billing } = usePlan();
@@ -128,6 +152,7 @@ export default function Settings() {
         <div className="divide-y divide-cream-200 -my-3">
           <Toggle label="In-app notifications" description="Show due and overdue reminders in the bell menu." checked={user.preferences.notifyInApp} onChange={(v) => pref('notifyInApp', v)} />
           <Toggle label="Email reminders" description="Send an email about an hour before reminders set to “Email”." checked={user.preferences.notifyEmail} onChange={(v) => pref('notifyEmail', v)} />
+          <TimeZoneSetting />
         </div>
       </Card>
 

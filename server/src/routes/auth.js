@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { one, many, query, tx } from '../db/pool.js';
 import { ah, parse, badRequest, conflict, unauthorized } from '../lib/errors.js';
-import { email, password } from '../lib/validate.js';
+import { email, password, timezone } from '../lib/validate.js';
 import { createSession, destroySession, requireAuth, publicUser } from '../lib/auth.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { sendMail } from '../lib/mailer.js';
@@ -22,15 +22,18 @@ const authLimiter = rateLimit({
   message: { error: 'Too many attempts. Please wait a few minutes and try again.' },
 });
 
+// Browser-detected time zone; an unknown value is ignored rather than failing sign-in.
+const detectedTz = z.string().optional().transform((v) => (v && timezone.safeParse(v).success ? v : null));
+
 const nameField = z.preprocess((v) => (typeof v === 'string' ? v.trim() : v), z.string().min(1, 'Name is required').max(80));
 
 r.post('/signup', authLimiter, ah(async (req, res) => {
-  const body = parse(z.object({ name: nameField, email, password }), req.body);
+  const body = parse(z.object({ name: nameField, email, password, timezone: detectedTz }), req.body);
   const exists = await one('select 1 from users where lower(email) = $1', [body.email]);
   if (exists) throw conflict('An account with this email already exists. Try logging in instead.');
   const hash = await bcrypt.hash(body.password, 12);
   const user = await tx(async (db) => {
-    const { rows: [u] } = await db.query('insert into users (name, email, password_hash) values ($1,$2,$3) returning *', [body.name, body.email, hash]);
+    const { rows: [u] } = await db.query('insert into users (name, email, password_hash, timezone) values ($1,$2,$3,$4) returning *', [body.name, body.email, hash, body.timezone]);
     await db.query('insert into subscriptions (user_id) values ($1)', [u.id]);
     return u;
   });
@@ -39,11 +42,13 @@ r.post('/signup', authLimiter, ah(async (req, res) => {
 }));
 
 r.post('/login', authLimiter, ah(async (req, res) => {
-  const body = parse(z.object({ email, password: z.string().min(1, 'Password is required') }), req.body);
-  const user = await one('select * from users where lower(email) = $1', [body.email]);
+  const body = parse(z.object({ email, password: z.string().min(1, 'Password is required'), timezone: detectedTz }), req.body);
+  let user = await one('select * from users where lower(email) = $1', [body.email]);
   // Same error for unknown email and wrong password.
   const ok = user ? await bcrypt.compare(body.password, user.password_hash) : await bcrypt.compare(body.password, '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali');
   if (!user || !ok) throw unauthorized('Incorrect email or password.');
+  // Fill in the time zone for accounts that don't have one yet (never overrides a choice made in Settings).
+  if (!user.timezone && body.timezone) user = await one('update users set timezone = $1 where id = $2 returning *', [body.timezone, user.id]);
   await createSession(res, user.id, req.get('user-agent'));
   res.json({ user: publicUser(user) });
 }));
@@ -118,12 +123,13 @@ r.patch('/me/preferences', requireAuth, ah(async (req, res) => {
     notifyInApp: z.boolean().optional(),
     notifyDigest: z.boolean().optional(),
     activityVisibleToShared: z.boolean().optional(),
+    timezone: timezone.optional(),
   }), req.body);
   const user = await one(
     `update users set notify_email = coalesce($1, notify_email), notify_in_app = coalesce($2, notify_in_app),
        notify_digest = coalesce($3, notify_digest), privacy_activity_visible_to_shared = coalesce($4, privacy_activity_visible_to_shared),
-       updated_at = now() where id = $5 returning *`,
-    [b.notifyEmail ?? null, b.notifyInApp ?? null, b.notifyDigest ?? null, b.activityVisibleToShared ?? null, req.user.id]
+       timezone = coalesce($6, timezone), updated_at = now() where id = $5 returning *`,
+    [b.notifyEmail ?? null, b.notifyInApp ?? null, b.notifyDigest ?? null, b.activityVisibleToShared ?? null, req.user.id, b.timezone ?? null]
   );
   res.json({ user: publicUser(user) });
 }));

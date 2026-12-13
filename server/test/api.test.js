@@ -279,3 +279,32 @@ test('billing: production without Stripe refuses free upgrades', async () => {
     config.allowDemoBilling = prev;
   }
 });
+
+test('time zones: detected at signup, editable, used in reminder emails', async () => {
+  const c = client(base);
+  const s = await c.post('/api/auth/signup', { name: 'Niamh', email: 'niamh@example.com', password: 'correct-horse-1', timezone: 'Europe/Dublin' });
+  assert.equal(s.body.user.timezone, 'Europe/Dublin');
+  // A bogus detected zone never blocks sign-up; it's just ignored.
+  const bad = await client(base).post('/api/auth/signup', { name: 'X', email: 'tzbad@example.com', password: 'correct-horse-1', timezone: 'Mars/Olympus' });
+  assert.equal(bad.status, 201);
+  assert.equal(bad.body.user.timezone, null);
+  // Login fills a missing zone but never overrides one the user chose.
+  const l = await client(base).post('/api/auth/login', { email: 'tzbad@example.com', password: 'correct-horse-1', timezone: 'America/New_York' });
+  assert.equal(l.body.user.timezone, 'America/New_York');
+  const l2 = await client(base).post('/api/auth/login', { email: 'niamh@example.com', password: 'correct-horse-1', timezone: 'Asia/Tokyo' });
+  assert.equal(l2.body.user.timezone, 'Europe/Dublin');
+  // Settings: valid zones are saved, invalid ones rejected.
+  assert.equal((await c.patch('/api/auth/me/preferences', { timezone: 'Nope/Nowhere' })).status, 400);
+  assert.equal((await c.patch('/api/auth/me/preferences', { timezone: 'Europe/Berlin' })).body.user.timezone, 'Europe/Berlin');
+
+  // The email shows the time in the user's zone.
+  const pet = (await c.post('/api/pets', { name: 'Fido', species: 'dog' })).body.pet;
+  const at = new Date(Date.now() + 20 * 60_000);
+  await c.post('/api/reminders', { petId: pet.id, title: 'Berlin pill', category: 'medication', scheduledAt: at.toISOString(), notification: 'email' });
+  await runReminderEmails();
+  const mail = getOutbox().find((m) => m.subject.includes('Berlin pill'));
+  const expected = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(at);
+  assert.ok(mail.text.includes(expected), `expected local time ${expected} in: ${mail.text}`);
+  assert.match(mail.text, /Central European/);
+  assert.ok(!mail.text.includes('GMT'));
+});

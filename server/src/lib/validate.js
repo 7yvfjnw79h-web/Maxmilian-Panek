@@ -15,3 +15,9 @@ export const optDate = z.preprocess(
 export const email = z.preprocess((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v), z.string().email('Enter a valid email address').max(254));
 export const password = z.string().min(8, 'Password must be at least 8 characters').max(200);
 export const uuid = z.string().uuid('Invalid id');
+
+// IANA time zone name, checked against the runtime's time zone database.
+export const isValidTimeZone = (tz) => {
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; }
+};
+export const timezone = z.string().max(64).refine(isValidTimeZone, 'Unknown time zone');

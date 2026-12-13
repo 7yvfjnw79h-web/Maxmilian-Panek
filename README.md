@@ -88,7 +88,7 @@ Plan changes are applied **only** from verified webhooks, never from the browser
 - **Family sharing (Plus to invite):** invite by email for selected pets as **viewer** or **editor**; accept, decline or cancel invitations; change permission; revoke access; recipients can leave. Documents are never shared.
 - **Pet-sitter pages (Plus):** read-only care summary on a random 256-bit link (only its hash is stored); expiry up to 90 days; revocable; view count; no documents or account data; `noindex`.
 - **Plans:** Free (1 pet, 5 active reminders) and Plus (€2.99/month). Limits are enforced on the server. Includes a billing page with status, cancel and resume, and billing history.
-- **Settings:** name and email (email change needs your password), password change (signs out other devices), notification preferences, activity-privacy toggle, JSON data export, account deletion (password-confirmed; removes files and cancels any subscription).
+- **Settings:** time zone for reminder emails (auto-detected), name and email (email change needs your password), password change (signs out other devices), notification preferences, activity-privacy toggle, JSON data export, account deletion (password-confirmed; removes files and cancels any subscription).
 
 ## Security model
 
@@ -131,4 +131,4 @@ client/
 ## Known limitations / next steps
 - Email reminders are sent by an in-process scheduler about an hour before the due time. With several server instances it's still safe (reminders are claimed atomically), but a dedicated job runner is better at scale.
 - No email verification on sign-up yet. Invitations are matched to the recipient's account email.
-- Times are shown in the browser's local time zone; email reminders show UTC.
+- Times in the app use the browser's time zone. Reminder emails use the time zone saved on the account (detected at sign-up or login, changeable in Settings); accounts without one fall back to UTC.

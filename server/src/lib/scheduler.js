@@ -2,6 +2,18 @@ import { many, query } from '../db/pool.js';
 import { sendMail } from './mailer.js';
 import { config } from '../config.js';
 
+// e.g. "Tuesday 14 July 2026 at 09:30 (Irish Standard Time)"
+export function formatInZone(date, tz) {
+  const timeZone = tz || 'UTC';
+  try {
+    const when = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(date));
+    const zone = new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'long' }).formatToParts(new Date(date)).find((p) => p.type === 'timeZoneName')?.value;
+    return `${when}${zone ? ` (${zone})` : ''}`;
+  } catch {
+    return new Date(date).toUTCString();
+  }
+}
+
 // Sends email reminders about one hour before they are due, once per reminder.
 // Each reminder is claimed atomically (notified_at) so multiple server
 // instances never send duplicates.
@@ -13,13 +25,13 @@ export async function runReminderEmails() {
         and r.completed = false and r.notified_at is null and r.notification = 'email'
         and r.scheduled_at <= now() + interval '1 hour' and r.scheduled_at > now() - interval '1 day'
         and u.notify_email = true
-      returning r.title, r.scheduled_at, p.name as pet_name, u.email, u.name`
+      returning r.title, r.scheduled_at, p.name as pet_name, u.email, u.name, u.timezone`
   );
   for (const d of due) {
     await sendMail({
       to: d.email,
       subject: `Reminder: ${d.title} (${d.pet_name})`,
-      text: `Hi ${d.name.split(' ')[0]},\n\nThis is your reminder for ${d.pet_name}: ${d.title}\nWhen: ${new Date(d.scheduled_at).toUTCString()}\n\nView it in PetPocket: ${config.appUrl}/app/reminders\n\nYou can change notification settings at any time in Settings.\n— PetPocket`,
+      text: `Hi ${d.name.split(' ')[0]},\n\nThis is your reminder for ${d.pet_name}: ${d.title}\nWhen: ${formatInZone(d.scheduled_at, d.timezone)}\n\nView it in PetPocket: ${config.appUrl}/app/reminders\n\nYou can change notification settings at any time in Settings.\n— PetPocket`,
     });
   }
   return due.length;
