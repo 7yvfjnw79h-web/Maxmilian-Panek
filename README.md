@@ -39,7 +39,17 @@ Optional demo data (only runs with `DEMO_MODE=true`, which also shows a "Demo en
 DEMO_MODE=true npm run seed   # demo@petpocket.app / family@petpocket.app, password "petpocket-demo"
 ```
 
-### Production
+### Deploy to Render (one step)
+
+The repo includes a `render.yaml` Blueprint that creates the web service, a PostgreSQL database and a 1 GB disk for uploads.
+
+1. In Render: **New → Blueprint**, pick this repository.
+2. Fill in the values it asks for: `APP_URL` (your public address, no trailing slash), the SMTP settings, and the Stripe keys if you have them (leave those empty to keep upgrades "coming soon").
+3. Apply. Tables are created on first start. If you change your address or add a custom domain later, update `APP_URL` to match.
+
+The web service uses a paid instance, because disks can't attach to free instances. Check the database plan in `render.yaml` against Render's current plans before applying.
+
+### Production (any host)
 
 ```bash
 npm run build                     # builds client/dist
@@ -57,13 +67,14 @@ The server serves the built app and the API from one origin. Put it behind HTTPS
 | `SMTP_*`, `MAIL_FROM` | Email delivery. Without SMTP, emails go to an in-memory **dev outbox** at `/dev/outbox` (dev only) |
 | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Real billing. All three are required, otherwise **demo mode** is used |
 | `DEMO_MODE` | Shows the demo banner and allows the seed script |
+| `ALLOW_DEMO_BILLING` | Allows free "demo" upgrades. Defaults to on in development and **off in production**, where upgrades show "coming soon" until Stripe is configured |
 
 ### Enabling Stripe
 1. Create a product with a €2.99/month recurring price, then copy the price id into `STRIPE_PRICE_ID`.
 2. Add a webhook endpoint `https://your.domain/api/billing/webhook` for `customer.subscription.created|updated|deleted`, `invoice.paid` and `invoice.payment_failed`. Its signing secret goes in `STRIPE_WEBHOOK_SECRET`.
 3. Enable the Customer Portal in Stripe (used for payment methods and invoices).
 
-Plan changes are applied **only** from verified webhooks, never from the browser. In demo mode, upgrades are free, labelled "Demo" everywhere and recorded as €0.00 in billing history.
+Plan changes are applied **only** from verified webhooks, never from the browser. In demo mode (development only, unless `ALLOW_DEMO_BILLING=true`), upgrades are free, labelled "Demo" everywhere and recorded as €0.00 in billing history. In production without Stripe, upgrades are disabled and the app shows "Plus coming soon".
 
 ## Features
 

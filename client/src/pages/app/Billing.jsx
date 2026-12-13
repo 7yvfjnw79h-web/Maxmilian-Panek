@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FlaskConical, Receipt, ExternalLink } from 'lucide-react';
+import { FlaskConical, Receipt, ExternalLink, Clock } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { usePlan } from '../../context/PlanContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -26,6 +26,7 @@ export default function Billing() {
   if (!billing) return <PageLoader />;
   const sub = billing.subscription;
   const demo = billing.mode === 'demo';
+  const unavailable = billing.mode === 'unavailable';
 
   const run = async (key, fn, msg) => {
     setBusy(key);
@@ -41,6 +42,12 @@ export default function Billing() {
         <div className="flex gap-3 rounded-2xl border border-honey-100 bg-honey-50 px-5 py-4 text-sm text-honey-600">
           <FlaskConical className="size-5 shrink-0" />
           <p><strong>Subscription demo mode.</strong> No payment provider is connected, so upgrading switches plans without charging anything. Real billing (Stripe) turns on automatically once valid credentials are configured on the server.</p>
+        </div>
+      )}
+      {unavailable && plan === 'free' && (
+        <div className="flex gap-3 rounded-2xl border border-cream-300 bg-cream-50 px-5 py-4 text-sm text-ink-700">
+          <Clock className="size-5 shrink-0 text-ink-400" />
+          <p><strong>PetPocket Plus is coming soon.</strong> Upgrades aren't open yet. Everything in the Free plan works as usual.</p>
         </div>
       )}
       {params.get('reason') === 'pets' && plan === 'free' && <p className="rounded-2xl bg-lav-50 text-lav-600 px-5 py-3 text-sm">The Free plan includes one pet. Upgrade to add more.</p>}
@@ -60,7 +67,7 @@ export default function Billing() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {plan === 'free' && <Button onClick={upgrade} loading={busy === 'up'}>Upgrade to Plus</Button>}
+          {plan === 'free' && <Button onClick={upgrade} loading={busy === 'up'} disabled={unavailable}>{unavailable ? 'Plus coming soon' : 'Upgrade to Plus'}</Button>}
           {plan === 'plus' && !sub.cancelAtPeriodEnd && <Button variant="secondary" onClick={() => setConfirmCancel(true)}>Cancel subscription</Button>}
           {plan === 'plus' && sub.cancelAtPeriodEnd && <Button onClick={() => run('resume', () => api.post('/billing/resume'), 'Your subscription will continue')} loading={busy === 'resume'}>Keep Plus</Button>}
           {!demo && sub.provider === 'stripe' && <Button variant="ghost" icon={ExternalLink} onClick={() => run('portal', () => api.post('/billing/portal'))} loading={busy === 'portal'}>Payment methods & invoices</Button>}
@@ -68,7 +75,8 @@ export default function Billing() {
         </div>
       </section>
 
-      <PricingCards current={plan} onUpgrade={plan === 'free' ? upgrade : undefined} upgrading={busy === 'up'}
+      <PricingCards current={plan} onUpgrade={plan === 'free' && !unavailable ? upgrade : undefined} upgrading={busy === 'up'}
+        ctaPlus={<Button className="w-full" disabled>Coming soon</Button>}
         ctaFree={<Button variant="secondary" className="w-full" onClick={() => setConfirmCancel(true)} disabled={sub.cancelAtPeriodEnd}>{sub.cancelAtPeriodEnd ? 'Switching at period end' : 'Switch to Free'}</Button>} />
 
       <section className="card p-6">

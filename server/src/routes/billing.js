@@ -11,9 +11,12 @@ import { logActivity } from '../lib/activity.js';
 //  - "stripe": used only when STRIPE_SECRET_KEY, STRIPE_PRICE_ID and STRIPE_WEBHOOK_SECRET are set.
 //    Plan changes are applied ONLY from verified Stripe webhooks — never from the browser.
 //  - "demo": a clearly labelled mode for development. Nothing is charged and
-//    history entries are marked as demo with €0.00.
+//    history entries are marked as demo with €0.00. Off by default in production
+//    (see ALLOW_DEMO_BILLING).
+//  - "unavailable": production without Stripe. Upgrades are refused.
 const stripe = config.stripe ? new Stripe(config.stripe.secretKey) : null;
-export const billingMode = () => (stripe ? 'stripe' : 'demo');
+export const billingMode = () => (stripe ? 'stripe' : config.allowDemoBilling ? 'demo' : 'unavailable');
+const UNAVAILABLE = "Upgrades aren't available yet. Please check back soon.";
 
 const r = Router();
 
@@ -65,6 +68,8 @@ r.post('/checkout', ah(async (req, res) => {
     return res.json({ mode: 'stripe', url: session.url });
   }
 
+  if (billingMode() === 'unavailable') return res.status(503).json({ error: UNAVAILABLE, code: 'billing_unavailable' });
+
   // Demo mode: no payment is taken.
   const end = new Date(); end.setMonth(end.getMonth() + 1);
   await query(
@@ -102,7 +107,7 @@ r.post('/resume', ah(async (req, res) => {
 
 // Demo only: end Plus immediately (handy for trying the Free plan limits).
 r.post('/demo/downgrade', ah(async (req, res) => {
-  if (stripe) throw badRequest('Not available when real billing is enabled.');
+  if (billingMode() !== 'demo') throw badRequest('Only available in demo billing mode.');
   await query(`update subscriptions set plan = 'free', status = 'active', provider = 'none', current_period_end = null, cancel_at_period_end = false, updated_at = now() where user_id = $1`, [req.user.id]);
   await query(`insert into billing_events (user_id, description, amount_cents, status, provider) values ($1, 'Returned to Free plan (demo)', 0, 'demo', 'demo')`, [req.user.id]);
   res.json({ ok: true });

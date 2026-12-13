@@ -25,6 +25,9 @@ export const config = {
   storageDir: path.resolve(root, env.STORAGE_DIR || 'storage'),
   sessionDays: Number(env.SESSION_DAYS || 30),
   demoMode: env.DEMO_MODE === 'true',
+  // Free "demo" upgrades (no payment) are only allowed outside production,
+  // unless explicitly enabled. In production without Stripe, upgrades are unavailable.
+  allowDemoBilling: env.ALLOW_DEMO_BILLING !== undefined ? env.ALLOW_DEMO_BILLING === 'true' : !isProd,
   smtp: env.SMTP_HOST
     ? { host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 587), user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.MAIL_FROM || 'PetPocket <no-reply@petpocket.app>' }
     : null,

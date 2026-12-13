@@ -9,5 +9,8 @@
     "test": "npm --prefix server test",
     "migrate": "npm --prefix server run migrate",
     "seed": "npm --prefix server run seed"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -263,3 +263,19 @@ test('settings: export, preferences, password change, account deletion', async (
   assert.equal((await client(base).post('/api/auth/login', { email: 'alice@example.com', password: 'another-pass-1' })).status, 401);
   assert.equal((await carol.get(`/api/pets/${rex.id}`)).status, 404);
 });
+
+test('billing: production without Stripe refuses free upgrades', async () => {
+  const { config } = await import('../src/config.js');
+  const prev = config.allowDemoBilling;
+  config.allowDemoBilling = false;
+  try {
+    const u = await signup(base, 'Prod User', 'prod@example.com');
+    assert.equal((await u.get('/api/billing')).body.mode, 'unavailable');
+    const r = await u.post('/api/billing/checkout');
+    assert.equal(r.status, 503);
+    assert.equal((await u.get('/api/billing')).body.plan, 'free');
+    assert.equal((await u.post('/api/billing/demo/downgrade')).status, 400);
+  } finally {
+    config.allowDemoBilling = prev;
+  }
+});

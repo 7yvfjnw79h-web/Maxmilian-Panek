@@ -1,0 +1,51 @@
+# Render Blueprint: creates the PetPocket web service, its PostgreSQL database
+# and a persistent disk for uploaded files. In Render: New → Blueprint → pick this repo.
+# You'll be asked for the values marked `sync: false`.
+services:
+  - type: web
+    name: petpocket
+    runtime: node
+    plan: starter            # a paid instance is required to attach a disk
+    buildCommand: npm ci --prefix server && npm ci --prefix client --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: petpocket-files
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: petpocket-db
+          property: connectionString
+      - key: STORAGE_DIR
+        value: /data/storage
+      - key: APP_URL             # e.g. https://petpocket.onrender.com or your own domain, no trailing slash
+        sync: false
+      # Email (needed for password resets, invitations and reminder emails)
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Stripe: leave empty until you're ready. Without all three, upgrades show
+      # "coming soon" in production (free demo upgrades are disabled).
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PRICE_ID
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+
+databases:
+  - name: petpocket-db
+    databaseName: petpocket
+    user: petpocket
+    plan: basic-256mb        # change to a larger plan as you grow
