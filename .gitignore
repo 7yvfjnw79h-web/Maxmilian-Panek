@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+server/storage/
+server/storage-test/
+*.log
+.DS_Store
